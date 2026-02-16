@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Lì Xì Bính Ngọ 2026 - Pro</title>
+    <title>Lì Xì Bính Ngọ 2026 - Final Pro</title>
     <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.17.1/firebase-database-compat.js"></script>
 
@@ -21,18 +21,19 @@
         #lixi-box:active { transform: translateY(5px); box-shadow: 0 5px 0 #800000; }
         button { background: var(--gold); color: #8b0000; border: none; padding: 10px 15px; font-weight: bold; cursor: pointer; border-radius: 5px; margin: 5px; }
         input { padding: 10px; border-radius: 5px; border: none; width: 80%; margin-bottom: 10px; font-size: 14px; }
-        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); display: none; align-items: center; justify-content: center; z-index: 2000; }
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); display: none; align-items: center; justify-content: center; z-index: 2000; }
         .modal.active { display: flex; }
         .modal-content { background: white; color: #333; padding: 20px; border-radius: 12px; width: 300px; text-align: center; }
         .hidden { display: none !important; }
         .test-banner { background: #ffff00; color: #000; font-weight: bold; padding: 8px; position: fixed; top: 0; width: 100%; z-index: 99; display: none; text-align: center; }
         li { padding: 8px; border-bottom: 1px solid rgba(255, 215, 0, 0.2); font-size: 13px; text-align: left; list-style: none; }
         .sub-text { font-size: 10px; color: #ccc; display: block; margin-top: 2px; }
+        .locked-msg { color: #ffeb3b; font-weight: bold; padding: 20px; border: 2px dashed #ffeb3b; }
     </style>
 </head>
 <body>
 
-    <div id="testBanner" class="test-banner">CHẾ ĐỘ TEST (CODE 123) - ĐANG HOẠT ĐỘNG</div>
+    <div id="testBanner" class="test-banner">⚠️ CHẾ ĐỘ TEST (CODE 123) - KHÔNG GIỚI HẠN LƯỢT CHƠI ⚠️</div>
 
     <div id="admin-zone">
         <button id="btnOpenCode" onclick="openModal('codeModal')">🔑 CODE</button>
@@ -47,14 +48,22 @@
             <div id="setup-section">
                 <input type="text" id="username" placeholder="Nhập tên của bạn...">
                 <div id="typeOptions">
-                    <button onclick="selectType(1)">1 Lần</button>
-                    <button onclick="selectType(3)">3 Lần</button>
-                    <button onclick="selectType(5)">5 Lần</button>
+                    <button onclick="confirmSelect(1)">1 Lần</button>
+                    <button onclick="confirmSelect(3)">3 Lần</button>
+                    <button onclick="confirmSelect(5)">5 Lần</button>
                     <button id="btnLvl10" onclick="openModal('quizModal')" style="background: #444; color: #888;">
                         10 Lần (🔒)
-                        <span class="sub-text">Trả lời câu hỏi điền đáp án để mở</span>
+                        <span class="sub-text">Trả lời câu hỏi để mở</span>
                     </button>
                 </div>
+            </div>
+
+            <div id="locked-section" class="hidden">
+                <div class="locked-msg">
+                    <p>Bạn đã sử dụng lượt lì xì của năm nay rồi!</p>
+                    <p>Hẹn gặp lại bạn vào năm sau nhé. Chúc mừng năm mới!</p>
+                </div>
+                <button onclick="location.reload()">Cập nhật bảng xếp hạng</button>
             </div>
 
             <div id="play-section" class="hidden">
@@ -65,7 +74,7 @@
             </div>
 
             <div id="final-result" class="hidden">
-                <h2 style="color: #ffff00;">KẾT QUẢ CAO NHẤT: <span id="maxPrize">0</span> đ</h2>
+                <h2 style="color: #ffff00;">CAO NHẤT: <span id="maxPrize">0</span> đ</h2>
                 <div id="actionButtons"></div>
             </div>
         </main>
@@ -78,7 +87,7 @@
 
     <div id="quizModal" class="modal">
         <div class="modal-content">
-            <h4>CÂU HỎI THỬ THÁCH</h4>
+            <h4>THỬ THÁCH</h4>
             <p style="font-size: 13px;">Tính từ ngày sinh ra đến 1/1/2026 âm thì Phạm Khánh Hưng đã được bao nhiêu ngày?</p>
             <input type="number" id="quizInput" placeholder="Nhập số ngày...">
             <button onclick="checkQuiz()" style="width: 100%;">MỞ KHÓA</button>
@@ -100,7 +109,7 @@
         firebase.initializeApp(firebaseConfig);
         const database = firebase.database();
 
-        let selectedType = 0, remain = 0, maxPrize = 0, isTestMode = false, isUnlocked10 = false, has50k = false;
+        let selectedType = 0, remain = 0, maxPrize = 0, isTestMode = false, has50k = false;
 
         const rates = {
             1: { "10k": 40, "20k": 30, "50k": 20, "100k": 5, "200k": 3, "500k": 2 },
@@ -109,25 +118,39 @@
             10: { "10k": 50, "20k": 36, "50k": 10, "100k": 2.5, "200k": 1, "500k": 0.5 }
         };
 
+        // Kiểm tra xem đã chơi chưa
+        window.onload = function() {
+            initRates();
+            updateLeaderboard();
+            if (localStorage.getItem('lixi_played') === 'true') {
+                showLocked();
+            }
+        };
+
+        function showLocked() {
+            document.getElementById('setup-section').classList.add('hidden');
+            document.getElementById('locked-section').classList.remove('hidden');
+        }
+
         function openModal(id) { document.getElementById(id).classList.add('active'); }
         function closeModal(id) { document.getElementById(id).classList.remove('active'); }
 
         function checkQuiz() {
             const ans = document.getElementById('quizInput').value;
             if (["6763", "6764", "6765"].includes(ans)) {
-                isUnlocked10 = true;
                 closeModal('quizModal');
-                selectType(10);
-            } else {
-                alert("Sai rồi! Hãy tính toán lại nhé.");
-            }
+                confirmSelect(10);
+            } else { alert("Sai rồi! Hãy tính toán lại nhé."); }
         }
 
         function handleAdminCode() {
             const code = document.getElementById('codeInput').value;
             if (code === "123") {
                 isTestMode = true;
+                localStorage.removeItem('lixi_played'); // Mở khóa khi test
                 document.getElementById('testBanner').style.display = "block";
+                document.getElementById('locked-section').classList.add('hidden');
+                document.getElementById('setup-section').classList.remove('hidden');
                 alert("Đã vào chế độ TEST");
             } else if (code === "456") {
                 location.reload();
@@ -135,13 +158,20 @@
             closeModal('codeModal');
         }
 
-        function selectType(type) {
+        function confirmSelect(type) {
             const name = document.getElementById('username').value.trim();
             if (!name) return alert("Nhập tên trước đã!");
+            if (confirm(`Bạn chọn gói ${type} lần? Lưu ý: Bạn chỉ được chọn duy nhất 1 lần và không thể đổi lại!`)) {
+                selectType(type);
+            }
+        }
+
+        function selectType(type) {
+            if (!isTestMode) localStorage.setItem('lixi_played', 'true');
             selectedType = type; remain = type; maxPrize = 0; has50k = false;
             document.getElementById('setup-section').classList.add('hidden');
             document.getElementById('play-section').classList.remove('hidden');
-            document.getElementById('displayPlayer').innerText = "Người chơi: " + name;
+            document.getElementById('displayPlayer').innerText = "Người chơi: " + document.getElementById('username').value;
             document.getElementById('remainCount').innerText = remain;
         }
 
@@ -149,7 +179,7 @@
             if (remain <= 0) return;
             let res = "10k";
             
-            // Logic bảo hiểm 50k cho gói 5 và 10
+            // Bảo hiểm 50k cho gói 5 và 10
             if ((selectedType === 5 || selectedType === 10) && remain === 1 && !has50k) {
                 res = "50k";
             } else {
@@ -179,7 +209,7 @@
             if (isTestMode) {
                 btnArea.innerHTML = `<button onclick="retryTest()">CHƠI LẠI (TEST)</button>`;
             } else {
-                btnArea.innerHTML = `<button onclick="location.reload()">XÁC NHẬN</button>`;
+                btnArea.innerHTML = `<button onclick="location.reload()">XÁC NHẬN KẾT QUẢ</button>`;
             }
         }
 
@@ -190,6 +220,7 @@
 
         function maskName(name) {
             if (!name) return "***";
+            if (name.length < 2) return name + "**********";
             return name[0] + "**********" + name[name.length - 1];
         }
 
@@ -214,8 +245,6 @@
             document.getElementById('allRates').innerHTML = html;
         }
 
-        initRates();
-        updateLeaderboard();
         setInterval(updateLeaderboard, 10000);
     </script>
 </body>
